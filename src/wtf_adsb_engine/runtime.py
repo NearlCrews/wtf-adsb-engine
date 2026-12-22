@@ -122,6 +122,7 @@ def configuration(path):
                     "flightaware_key_file",
                     "flightaware_pause_file",
                     "fleet_reference_file",
+                    "aircraft_exclusions_file",
                 ):
                     if key in node.get("options", {}):
                         candidate = Path(node["options"][key])
@@ -276,9 +277,19 @@ class Runtime:
         self.store = Store(self.directory / "engine.sqlite3", synthetic=self.config.get("synthetic", False))
         self.store.bind_source(self.config["source_instance"])
         bindings = {}
-        for pipeline in self.config["pipelines"]:
+        for pipeline, (_, (_, plugin), _, _) in zip(self.config["pipelines"], self.pipelines, strict=True):
             name = pipeline["name"]
-            bindings["inputs/" + name] = pipeline["input"]
+            binding = pipeline["input"]
+            exclusions = None
+            if binding["plugin"] == "wtf_adsb.receiver_service":
+                exclusions = plugin.input.exclusions
+            elif binding["plugin"] in {"wtf_adsb.receiver_json", "wtf_adsb.json_replay"}:
+                exclusions = plugin.exclusions
+            if exclusions is not None:
+                exclusions.verify()
+                bindings["inputs/" + name] = {"binding": binding, "exclusions_sha256": exclusions.fingerprint}
+            else:
+                bindings["inputs/" + name] = binding
             for detector in pipeline["detectors"]:
                 instance = detector.get("name", detector["plugin"].replace(".", "-"))
                 bindings["detectors/" + name + "/" + instance] = {"plugin": detector["plugin"]}

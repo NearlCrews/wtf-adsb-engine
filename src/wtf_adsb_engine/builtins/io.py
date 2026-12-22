@@ -2,7 +2,9 @@
 
 import hashlib
 import os
+import re
 import sqlite3
+import stat
 import urllib.request
 from contextlib import closing
 from pathlib import Path
@@ -20,6 +22,66 @@ def options(properties, required=()):
     }
 
 
+class AircraftExclusions:
+    """Filter exact receiver addresses using a private, immutable policy file."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        raw = self._read()
+        policy = wire.loads(raw)
+        if not isinstance(policy, dict) or set(policy) != {"addresses"}:
+            raise ValueError("Invalid aircraft exclusion policy")
+        addresses = policy["addresses"]
+        if not isinstance(addresses, list) or not 1 <= len(addresses) <= 1000:
+            raise ValueError("Aircraft exclusion policy requires 1 to 1000 addresses")
+        if any(
+            not isinstance(item, str) or not re.fullmatch(r"~?[0-9a-fA-F]{6}", item) for item in addresses
+        ):
+            raise ValueError("Invalid aircraft exclusion address")
+        self.addresses = frozenset(item.lower() for item in addresses)
+        if len(self.addresses) != len(addresses):
+            raise ValueError("Duplicate aircraft exclusion address")
+        self.fingerprint = hashlib.sha256(raw).hexdigest()
+
+    def _read(self):
+        try:
+            descriptor = os.open(self.path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+            with os.fdopen(descriptor, "rb") as stream:
+                info = os.fstat(stream.fileno())
+                if (
+                    not stat.S_ISREG(info.st_mode)
+                    or info.st_uid not in {0, os.geteuid()}
+                    or info.st_mode & 0o077
+                    or info.st_size > 65536
+                ):
+                    raise ValueError("Aircraft exclusion policy must be a private regular file")
+                raw = stream.read(65537)
+                if len(raw) > 65536:
+                    raise ValueError("Aircraft exclusion policy is too large")
+                return raw
+        except OSError as error:
+            raise ValueError("Cannot read aircraft exclusion policy") from error
+
+    def verify(self):
+        if hashlib.sha256(self._read()).hexdigest() != self.fingerprint:
+            raise ValueError("Aircraft exclusion policy changed; stop and reconcile state")
+
+    def apply(self, snapshot):
+        self.verify()
+        return {
+            **snapshot,
+            "aircraft": [
+                aircraft
+                for aircraft in snapshot["aircraft"]
+                if not (
+                    isinstance(aircraft, dict)
+                    and isinstance(aircraft.get("hex"), str)
+                    and aircraft["hex"].strip().lower() in self.addresses
+                )
+            ],
+        }
+
+
 class ReceiverInput(Lifecycle):
     spec = PluginSpec(
         "wtf_adsb.receiver_json",
@@ -29,6 +91,7 @@ class ReceiverInput(Lifecycle):
                 "url": {"type": "string", "pattern": "^https?://"},
                 "timeout_seconds": {"type": "number", "exclusiveMinimum": 0, "maximum": 60},
                 "max_age_seconds": {"type": "number", "minimum": 1, "maximum": 3600},
+                "aircraft_exclusions_file": {"type": "string", "minLength": 1},
             },
             ("url",),
         ),
@@ -38,8 +101,15 @@ class ReceiverInput(Lifecycle):
 
     def __init__(self, settings):
         self.settings = settings
+        self.exclusions = (
+            AircraftExclusions(settings["aircraft_exclusions_file"])
+            if "aircraft_exclusions_file" in settings
+            else None
+        )
 
     def poll(self, checkpoint, context):
+        if self.exclusions:
+            self.exclusions.verify()
         request = urllib.request.Request(self.settings["url"], headers={"Accept": "application/json"})
         with urllib.request.urlopen(request, timeout=self.settings.get("timeout_seconds", 10)) as response:
             data = response.read(wire.MAX_BYTES + 1)
@@ -49,6 +119,8 @@ class ReceiverInput(Lifecycle):
             raise ValueError("Receiver response lacks a timestamp and aircraft array")
         if not 0 <= context.now - stamp <= self.settings.get("max_age_seconds", 120):
             raise ValueError("Receiver response is stale or from the future")
+        if self.exclusions:
+            value = self.exclusions.apply(value)
         return InputBatch(({"type": "receiver_snapshot", "snapshot": value},), stamp, stamp)
 
 
@@ -60,6 +132,7 @@ class ReplayInput(Lifecycle):
             {
                 "path": {"type": "string", "minLength": 1},
                 "records_per_poll": {"type": "integer", "minimum": 1, "maximum": 1000},
+                "aircraft_exclusions_file": {"type": "string", "minLength": 1},
             },
             ("path",),
         ),
@@ -69,8 +142,15 @@ class ReplayInput(Lifecycle):
 
     def __init__(self, settings):
         self.settings = settings
+        self.exclusions = (
+            AircraftExclusions(settings["aircraft_exclusions_file"])
+            if "aircraft_exclusions_file" in settings
+            else None
+        )
 
     def poll(self, checkpoint, context):
+        if self.exclusions:
+            self.exclusions.verify()
         path = Path(self.settings["path"])
         offset = checkpoint["offset"] if checkpoint else 0
         watermark = checkpoint.get("watermark") if checkpoint else None
@@ -91,6 +171,8 @@ class ReplayInput(Lifecycle):
                     raise ValueError("Replay requires one receiver snapshot per line")
                 if watermark is not None and stamp <= watermark:
                     raise ValueError("Replay timestamps must increase")
+                if self.exclusions:
+                    value = self.exclusions.apply(value)
                 records.append({"type": "receiver_snapshot", "snapshot": value})
                 watermark = stamp
             offset = stream.tell()
@@ -101,6 +183,8 @@ class ReplayInput(Lifecycle):
                 for field in ("st_size", "st_mtime_ns", "st_ctime_ns")
             ):
                 raise ValueError("Replay input changed while reading; keep recordings immutable")
+        if self.exclusions:
+            self.exclusions.verify()
         return InputBatch(
             tuple(records),
             {"sha256": identity, "offset": offset, "watermark": watermark},

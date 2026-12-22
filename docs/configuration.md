@@ -59,6 +59,32 @@ Receiver responses must contain a numeric Unix timestamp in `now` and an
 `aircraft` array. Live input rejects stale or future timestamps. The engine reads
 receiver JSON; it does not decode raw radio samples or Beast/SBS streams.
 
+The built-in `receiver_service`, `receiver_json`, and `json_replay` inputs
+optionally accept `aircraft_exclusions_file`. This private JSON file has one
+field, `addresses`, containing 1 to 1,000 exact six-digit hexadecimal addresses.
+For example, its structure is `{"addresses":["abcdef","~123456"]}`. The
+optional `~` prefix distinguishes a non-ICAO address from the corresponding
+ICAO address. Matching ignores case and surrounding whitespace in receiver
+reports. The policy file must be a regular, non-symlink file owned by root or
+the engine user, inaccessible to group and other users, and no larger than
+64 KiB. Keep the file and its containing directory private. Its identifiers and
+the policy fingerprint in engine state are sensitive.
+
+The input removes matching aircraft reports before handing a snapshot to the
+collector or another detector. It verifies the policy on every poll and refuses
+changed, removed, or unreadable files. The policy contents are bound to the
+durable input instance; changing or removing a policy requires coordinated
+state recovery or a new input instance, rather than silently resuming an old
+checkpoint. Stop the engine before changing a policy. File changes during an
+in-flight poll do not retroactively affect that poll.
+
+This exact-address filter does not delete existing journal rows, producer or
+consumer history, website content, backups, or copies held by the receiver. It
+does not inspect free text, addresses embedded in other aircraft reports,
+historical journal inputs, or third-party inputs. Other pipelines must have
+their own appropriate controls. Do not treat this option as a complete privacy
+erasure or activate a staged recovery solely because the filter is enabled.
+
 For the supplied live example, configure native registry and wind enrichment on
 `receiver_service`. For `receiver_json` or `json_replay`, the collection detector
 also accepts `type_registry` and `wind`. Keep network enrichment disabled for
