@@ -5,6 +5,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -121,7 +122,7 @@ class AircraftExclusionTests(unittest.TestCase):
         ):
             try:
                 service.initialize(self.context)
-                with sqlite3.connect(service.collector.path) as db:
+                with closing(sqlite3.connect(service.collector.path)) as db:
                     addresses = {row[0] for row in db.execute("SELECT hex FROM aircraft")}
                 self.assertNotIn("abc123", addresses)
                 self.assertIn("def456", addresses)
@@ -163,7 +164,7 @@ class AircraftExclusionTests(unittest.TestCase):
             result = runtime.once()
             self.assertFalse(result["errors"])
         journal = self.root / "state/plugins/replay/wtf_adsb-collection/journal.sqlite3"
-        with sqlite3.connect(journal) as db:
+        with closing(sqlite3.connect(journal)) as db:
             addresses = {row[0] for row in db.execute("SELECT hex FROM aircraft")}
         self.assertNotIn("abc123", addresses)
         self.assertIn("def456", addresses)
