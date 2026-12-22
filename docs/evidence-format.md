@@ -27,8 +27,10 @@ export/
 The manifest contains the stream and generation UUIDs, exact profile and contract
 version, current delivered head, typed health and the complete batch inventory.
 Each entry gives a relative path, byte count, SHA-256 and inclusive sequence
-interval. `first_sequence` is always 1 in this release. The inventory contains
-every change through the delivered head, including retractions.
+interval. `first_sequence` starts at 1; coordinated offline retention may raise
+it after every consumer has a verified recovery point. The inventory contains
+the retained contiguous suffix through the delivered head, including retained
+retractions. A consumer behind that suffix needs explicit recovery.
 
 The sink flushes and atomically renames a batch before replacing its manifest.
 Readers reject symlinks, absolute paths, traversal, excessive sizes, checksum
