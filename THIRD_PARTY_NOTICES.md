@@ -61,9 +61,9 @@ under `/usr/share/doc`. `/usr/local/share/wtf-adsb-engine/packages.json` lists
 installed packages and Python license paths. The image's MIT label describes
 this project's code and does not replace dependency terms.
 
-Build stages use [uv](https://github.com/astral-sh/uv/tree/0.12.24), available under
-its [MIT](https://github.com/astral-sh/uv/blob/0.12.24/LICENSE-MIT) or
-[Apache-2.0](https://github.com/astral-sh/uv/blob/0.12.24/LICENSE-APACHE) license.
+Build stages use [uv](https://github.com/astral-sh/uv/tree/0.14.0), available under
+its [MIT](https://github.com/astral-sh/uv/blob/0.14.0/LICENSE-MIT) or
+[Apache-2.0](https://github.com/astral-sh/uv/blob/0.14.0/LICENSE-APACHE) license.
 The installer is excluded from the final engine and example plugin images.
 Build-image digests and source hashes are recorded in
 `/usr/local/share/wtf-adsb-engine/build.json`.

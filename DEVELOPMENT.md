@@ -7,7 +7,7 @@ releases. To install and run the engine, start with the [README](README.md).
 
 Use Linux, Git, GNU Make, and
 [uv](https://docs.astral.sh/uv/getting-started/installation/). Python 3.14 or
-newer is required; the pinned and tested interpreter is 3.14.9, recorded in
+newer is required; the pinned and tested interpreter is 3.15.3, recorded in
 `.python-version`. Native Windows is unsupported because the runtime uses POSIX
 file locking.
 

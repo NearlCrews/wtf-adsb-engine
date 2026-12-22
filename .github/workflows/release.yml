@@ -20,13 +20,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "0.12.24"
+          version: "0.14.0"
           enable-cache: false
-      # uv's download index skips some patch releases, so the runner takes any 3.14.
-      - run: uv python install 3.14
-      - run: echo "UV_PYTHON=3.14" >> "$GITHUB_ENV"
+      # uv's download index skips some patch releases, so the runner takes any 3.15.
+      - run: uv python install 3.15
+      - run: echo "UV_PYTHON=3.15" >> "$GITHUB_ENV"
       - run: uv sync --locked --extra dev --extra archive
       - name: Check the tag and write the release notes
         run: |
@@ -56,7 +56,7 @@ jobs:
           for name in build.json packages.json; do
             docker cp "$container:/usr/local/share/wtf-adsb-engine/$name" "$RUNNER_TEMP/release/$name"
           done
-      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
