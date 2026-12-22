@@ -209,7 +209,7 @@ class FileOutput(Lifecycle):
         result = {
             **manifest,
             "head_sequence": cursor,
-            "first_sequence": 1,
+            "first_sequence": previous["first_sequence"] if previous else 1,
             "health": health,
             "batches": entries,
         }

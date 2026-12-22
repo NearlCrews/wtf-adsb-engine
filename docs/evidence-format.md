@@ -329,11 +329,12 @@ permission to publish their fields.
 
 ## Retention, privacy and deferred work
 
-The current file transport retains every batch beginning at sequence 1. There is
-no automatic pruning, recovery snapshot, checkpoint message or generation-reset
-command. Inventory limits eventually stop delivery; operators must monitor state
-size. A new stream, changed generation, missing history or rollback cannot be
-silently accepted as continuation.
+The file transport retains every batch beginning at sequence 1 by default. It
+preserves a retained suffix after coordinated offline maintenance, but has no
+automatic pruning, recovery snapshot, checkpoint message, or generation-reset
+command. Inventory limits eventually stop delivery without maintenance;
+operators must monitor state size. A new stream, changed generation, missing
+history, or rollback cannot be silently accepted as continuation.
 
 The export projection excludes receiver coordinates and markers, range/bearing,
 private hostnames, local paths, raw journal identifiers and private prose. Allowed

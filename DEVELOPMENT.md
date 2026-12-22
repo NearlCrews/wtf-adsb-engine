@@ -191,10 +191,12 @@ private project both repositories were extracted from.
 
 ## Current limits
 
-This release retains the entire change history. Automatic pruning, recovery
-checkpoints, generation recovery, and online removal of historical private data
-are deferred. Witnessed group merges and splits emit replacement observations
-and explicit supersession retractions. Unsupported gaps, ambiguous identity
+The file output retains the entire change history by default. It can continue
+an existing retained suffix after coordinated offline maintenance, but does not
+prune history or create recovery checkpoints by itself. Generation recovery and
+online removal of historical private data are deferred. Witnessed group merges
+and splits emit replacement observations and explicit supersession retractions.
+Unsupported gaps, ambiguous identity
 changes, and changed stream generations stop processing. Privacy removal
 requires stopping distribution and coordinating sanitized replacement state with
 every consumer; adding a retraction alone cannot erase old batches. Bundled

@@ -34,6 +34,8 @@ and evidence contract versions are tracked separately.
 
 ### Fixed
 
+- The file output preserves an existing retained-feed boundary when it writes
+  later batches or refreshes health after coordinated maintenance.
 - A public address whose path has a `home` segment, such as a reference link
   ending `/English/home/default.aspx`, no longer counts as a private home
   directory. One such watchlist link failed every analysis pass and held the

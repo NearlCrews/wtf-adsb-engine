@@ -4,6 +4,7 @@ import copy
 import hashlib
 import json
 import os
+import shutil
 import sqlite3
 import tempfile
 import threading
@@ -66,6 +67,29 @@ class StorageTests(unittest.TestCase):
             self.store.commit("input", 2, [Observation("stable", invalid)], HEALTH, timestamp=NOW)
         self.assertEqual(self.store.checkpoint("input"), 1)
         self.assertEqual(self.store.state()["head_sequence"], 2)
+
+    def test_stopped_state_copy_preserves_identity_and_pending_delivery(self):
+        self.commit()
+        batch, envelope = self.store.next_envelope(0)
+        artifact = envelope + b"\n"
+        self.store.save_artifact("files", batch["sequence_start"], artifact)
+        state = self.store.state()
+
+        restored_root = self.root.parent / (self.root.name + "-restored")
+        self.addCleanup(shutil.rmtree, restored_root, ignore_errors=True)
+        shutil.copytree(self.root, restored_root)
+        restored = Store(restored_root / "engine.sqlite3", synthetic=True)
+        self.assertEqual(restored.state()["stream_id"], state["stream_id"])
+        self.assertEqual(restored.state()["generation"], state["generation"])
+        self.assertEqual(restored.next_envelope(0), (batch, envelope))
+        self.assertEqual(restored.artifact("files", batch["sequence_start"]), artifact)
+
+        changed = observation()
+        changed["group"]["events"][0]["hits"] += 1
+        restored.commit("input", 2, [Observation("stable", changed)], HEALTH, timestamp=NOW + 1)
+        revision = restored.next_batch(1)["changes"][0]
+        self.assertEqual(revision["event_id"], batch["changes"][0]["event_id"])
+        self.assertEqual(revision["revision"], 2)
 
     def test_assigned_batch_bytes_survive_new_changes_and_software_upgrade(self):
         self.commit()
@@ -187,6 +211,46 @@ class StorageTests(unittest.TestCase):
         inventory = wire.loads(wire.read_file(self.root / "export", "manifest.json"))
         self.assertEqual(len(inventory["batches"]), 1)
         self.assertEqual(inventory["head_sequence"], 1)
+
+    def test_file_delivery_preserves_a_retained_manifest_prefix_boundary(self):
+        self.commit()
+        first = self.store.next_batch(0)
+        state = self.store.state()
+        manifest = {
+            "schema": "wtf-adsb.manifest",
+            "schema_version": wire.VERSION,
+            "profile": wire.PROFILE,
+            "stream_id": state["stream_id"],
+            "generation": state["generation"],
+            "head_sequence": 1,
+            "first_sequence": 1,
+            "updated_at": wire.utc(NOW),
+            "health": HEALTH,
+            "batches": [],
+        }
+        directory = self.root / "export"
+        sink = FileOutput({"directory": str(directory)})
+        context = Context("files", self.root, "test", NOW)
+        sink.deliver(wire.canonical(first), manifest, context)
+        changed = observation()
+        changed["group"]["events"][0]["hits"] += 1
+        self.commit(changed)
+        second = self.store.next_batch(1)
+        sink.deliver(wire.canonical(second), {**manifest, "head_sequence": 2}, context)
+        inventory = wire.loads(wire.read_file(directory, "manifest.json"))
+        inventory["first_sequence"] = 2
+        inventory["batches"] = inventory["batches"][1:]
+        wire.atomic_bytes(directory / "manifest.json", wire.canonical(inventory))
+        sink.deliver(b"", {**manifest, "head_sequence": 2}, context)
+        sink.deliver(wire.canonical(second), {**manifest, "head_sequence": 2}, context)
+        changed["group"]["events"][0]["hits"] += 1
+        self.commit(changed)
+        third = self.store.next_batch(2)
+        sink.deliver(wire.canonical(third), {**manifest, "head_sequence": 3}, context)
+        inventory = wire.loads(wire.read_file(directory, "manifest.json"))
+        self.assertEqual(inventory["first_sequence"], 2)
+        self.assertEqual(inventory["head_sequence"], 3)
+        self.assertEqual([entry["sequence_start"] for entry in inventory["batches"]], [2, 3])
 
 
 class RuntimeTests(unittest.TestCase):

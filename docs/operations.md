@@ -98,10 +98,12 @@ state and is not automated in this version.
 
 ## Retention and retractions
 
-The file transport retains all batches from sequence 1. Monitor disk usage and
-manifest size; files and manifests have an 8 MiB read bound. Automatic pruning
-and recovery snapshots are not implemented. Deleting delivered batches breaks
-the contract for existing and future consumers.
+The file transport retains all batches from sequence 1 by default. Monitor disk
+usage and manifest size; files and manifests have an 8 MiB read bound. The sink
+preserves a retained suffix created by coordinated offline maintenance, but it
+does not prune or create recovery checkpoints itself. Removing a prefix without
+validated recovery state for every consumer breaks continuity. Older consumers
+may reject any retained suffix, even when they previously imported it.
 
 Stop the engine before using `retract`. Use an actual exported event UUID and
 one of `invalid_evidence`, `superseded`, or `out_of_scope`. The command records

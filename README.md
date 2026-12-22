@@ -5,7 +5,9 @@ tar1090-style) and detects notable aircraft and flight patterns. Each finding
 that passes the engine's own checks goes to a versioned JSON feed with its
 evidence attached. A website, alert script, or other program can read that
 feed without importing the engine or opening its database. It needs no cloud
-service or paid account.
+service or paid account. The file output keeps all history by default; see
+[retention operations](docs/operations.md#retention-and-retractions) before
+removing any batches.
 
 [wtf-adsb.com](https://wtf-adsb.com) is an example deployment: a separate
 publisher turns this engine's feed into stories.
