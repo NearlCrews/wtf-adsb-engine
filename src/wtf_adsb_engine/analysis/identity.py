@@ -15,6 +15,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import selection, stories
+from .journal_health import refuse_staged
 from .numeric import number
 
 
@@ -33,6 +34,7 @@ class IdentityStore:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.db = sqlite3.connect(self.path, timeout=30)
         try:
+            refuse_staged(self.db)
             self.db.row_factory = sqlite3.Row
             self.db.executescript("""
                 CREATE TABLE IF NOT EXISTS finding_slots(

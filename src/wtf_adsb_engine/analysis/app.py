@@ -32,6 +32,7 @@ from . import (
     wind,
     winds,
 )
+from .journal_health import refuse_staged
 from .replay_patterns import ARCHIVE_ORIGINS, prune_fingerprints
 from .rules import (
     MAX_PLAUSIBLE_ALT_FT,
@@ -205,6 +206,7 @@ class JournalConnection(sqlite3.Connection):
 def connect(path=DATABASE):
     db = sqlite3.connect(path, timeout=15, factory=JournalConnection)
     try:
+        refuse_staged(db)
         db.row_factory = sqlite3.Row
         # The service root filesystem is read-only. Keep bounded query sorts in memory.
         db.execute("PRAGMA temp_store=MEMORY")

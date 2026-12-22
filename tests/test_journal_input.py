@@ -3,6 +3,7 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -11,6 +12,8 @@ from test_analysis_export import NOW, report
 
 from wtf_adsb_engine import wire
 from wtf_adsb_engine.analysis import app, rules
+from wtf_adsb_engine.analysis.export import snapshot_state
+from wtf_adsb_engine.analysis.identity import IdentityStore
 from wtf_adsb_engine.analysis.native import NativeCollector
 from wtf_adsb_engine.builtins.io import JournalInput
 from wtf_adsb_engine.plugin_api.v1 import Context
@@ -45,6 +48,29 @@ class JournalInputTests(unittest.TestCase):
 
     def source(self, mode="live"):
         return JournalInput({"path": str(self.path), "mode": mode})
+
+    def test_held_journal_cannot_be_collected_or_projected(self):
+        with app.connect(self.path) as db:
+            db.execute("CREATE TABLE privacy_staging(held INTEGER)")
+        with self.assertRaisesRegex(ValueError, "staged privacy database"):
+            NativeCollector(self.path)
+        with self.assertRaisesRegex(ValueError, "staged privacy database"):
+            self.source("replay").poll(None, self.context)
+        identity = self.root / "identity.sqlite3"
+        with self.assertRaisesRegex(ValueError, "staged privacy database"):
+            snapshot_state(self.path, self.stamp, identity_path=identity)
+        self.assertFalse(identity.exists())
+
+    def test_held_identity_sidecar_cannot_be_opened_or_projected(self):
+        identity = self.root / "identity.sqlite3"
+        with IdentityStore(identity, "test"):
+            pass
+        with closing(sqlite3.connect(identity)) as db, db:
+            db.execute("CREATE TABLE privacy_staging(held INTEGER)")
+        with self.assertRaisesRegex(ValueError, "staged privacy database"):
+            IdentityStore(identity, "test")
+        with self.assertRaisesRegex(ValueError, "staged privacy database"):
+            snapshot_state(self.path, self.stamp, identity_path=identity)
 
     def test_healthy_journal_uses_recorded_time_in_both_modes(self):
         for mode in ("live", "replay"):

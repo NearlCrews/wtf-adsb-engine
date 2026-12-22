@@ -4,8 +4,15 @@ import json
 import math
 
 
+def refuse_staged(database):
+    """Held recovery copies must not be read or modified by the engine."""
+    if database.execute("SELECT 1 FROM sqlite_schema WHERE name='privacy_staging'").fetchone():
+        raise ValueError("A staged privacy database cannot run before coordinated recovery")
+
+
 def watermark(database, mode):
     """Return a recorded observation time only when the requested analysis is complete."""
+    refuse_staged(database)
     if mode not in {"live", "replay"}:
         raise ValueError("Unknown journal mode")
     health = {

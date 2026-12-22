@@ -11,7 +11,7 @@ import re
 import sqlite3
 from bisect import bisect_left
 from collections import Counter, defaultdict
-from contextlib import closing, nullcontext
+from contextlib import ExitStack, closing, nullcontext
 from datetime import datetime, timezone
 from functools import lru_cache
 from itertools import accumulate
@@ -21,6 +21,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from . import airport_context, curation, episode_evidence, maneuvers, rules, selection, stories, telemetry
 from .identity import IdentityStore
+from .journal_health import refuse_staged
 from .journal_health import watermark as journal_watermark
 from .numeric import number
 
@@ -905,12 +906,15 @@ def snapshot_state(database, now, *, source_instance="receiver", identity_path=N
     if number(now) is None:
         raise ValueError("A finite snapshot time is required")
     uri = Path(database).resolve().as_uri() + "?mode=ro"
-    identity_context = (
-        IdentityStore(identity_path, source_instance) if identity_path is not None else nullcontext(None)
-    )
-    with identity_context as identities, closing(sqlite3.connect(uri, uri=True)) as connection:
+    with ExitStack() as stack:
+        connection = stack.enter_context(closing(sqlite3.connect(uri, uri=True)))
         connection.row_factory = sqlite3.Row
         connection.execute("BEGIN")
+        refuse_staged(connection)
+        identity_context = (
+            IdentityStore(identity_path, source_instance) if identity_path is not None else nullcontext(None)
+        )
+        identities = stack.enter_context(identity_context)
         if health_mode is not None:
             journal_watermark(connection, health_mode)
         # The sample rows feed the spotting thresholds and the type norms; they are read once.

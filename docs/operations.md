@@ -120,6 +120,10 @@ A producer database with a `privacy_staging` metadata marker is a held staging
 copy, and this engine refuses to start it. Older engine versions do not enforce
 that marker. Do not remove it or install a staged copy as live state until all
 producer, consumer, website, backup, and external copies are reconciled.
+The same rule applies to journal and identity databases containing a
+`privacy_staging` table. This engine refuses those databases during collection,
+journal health checks, and observation projection, even when projection is
+requested without a health mode. Older engines do not enforce these holds.
 
 ## Troubleshooting
 
