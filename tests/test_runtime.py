@@ -51,6 +51,18 @@ class StorageTests(unittest.TestCase):
             "input", 1, [Observation("stable", value or observation())], HEALTH, timestamp=NOW
         )
 
+    def test_staged_privacy_producer_cannot_start(self):
+        self.commit()
+        with self.store.connect() as db:
+            db.execute("INSERT INTO meta VALUES ('privacy_staging', 'true')")
+        with self.assertRaisesRegex(ValueError, "staged privacy producer"):
+            Store(self.root / "engine.sqlite3", synthetic=True)
+        with self.store.connect() as db:
+            self.assertEqual(
+                db.execute("SELECT value FROM meta WHERE key='privacy_staging'").fetchone()[0], "true"
+            )
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM changes").fetchone()[0], 1)
+
     def test_revision_and_checkpoint_are_atomic_and_noop_does_not_churn(self):
         self.assertEqual(self.commit(), 1)
         first = self.store.next_batch(0)

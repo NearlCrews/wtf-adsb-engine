@@ -116,6 +116,10 @@ Missing journal rows and an empty poll never retract previously exported
 evidence. A retraction also cannot erase old copies. If private data enters the
 history, stop distribution and coordinate removal from retained producer,
 consumer, and backup artifacts. A new directory alone is not a privacy purge.
+A producer database with a `privacy_staging` metadata marker is a held staging
+copy, and this engine refuses to start it. Older engine versions do not enforce
+that marker. Do not remove it or install a staged copy as live state until all
+producer, consumer, website, backup, and external copies are reconciled.
 
 ## Troubleshooting
 

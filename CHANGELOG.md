@@ -32,6 +32,9 @@ and evidence contract versions are tracked separately.
   seasonal speed records record `margin_kn`.
 - Participants of formation and TCAS findings carry their own track.
 
+- Producer startup now refuses a database marked as a held privacy staging
+  copy. This guard does not implement coordinated privacy removal.
+
 ### Fixed
 
 - The file output preserves an existing retained-feed boundary when it writes

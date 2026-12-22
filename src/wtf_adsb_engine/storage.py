@@ -15,6 +15,9 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.synthetic = synthetic
         with self.connect() as db:
+            meta = db.execute("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='meta'").fetchone()
+            if meta and db.execute("SELECT 1 FROM meta WHERE key='privacy_staging'").fetchone():
+                raise ValueError("A staged privacy producer cannot run before coordinated recovery")
             db.execute("PRAGMA journal_mode=WAL")
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
