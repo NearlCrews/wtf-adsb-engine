@@ -88,6 +88,11 @@ for the engine and viewer. The viewer needs writable access to the native
 journal for explicit operator feedback, while a saved-writing archive has its
 own read-only mount.
 
+The presence of `/state/privacy-cutover.hold` prevents the engine, viewer, and
+health checks from starting during a coordinated privacy cutover. Keep it in
+place until every local and publication target has been reconciled. Removing
+the marker alone does not remove private data from retained copies.
+
 Both services give `/tmp` a 512 MiB tmpfs because the root filesystem is
 read-only and SQLite writes its temporary sort files there when it orders the
 retained journal (collection export and the viewer's selection views). With

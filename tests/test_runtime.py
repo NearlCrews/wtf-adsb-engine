@@ -15,7 +15,7 @@ from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
-from wtf_adsb_engine import wire
+from wtf_adsb_engine import maintenance, viewer, wire
 from wtf_adsb_engine.analysis.app import CollectorFault
 from wtf_adsb_engine.builtins.io import FileOutput, ReplayInput
 from wtf_adsb_engine.builtins.receiver import ReceiverService
@@ -62,6 +62,36 @@ class StorageTests(unittest.TestCase):
                 db.execute("SELECT value FROM meta WHERE key='privacy_staging'").fetchone()[0], "true"
             )
             self.assertEqual(db.execute("SELECT COUNT(*) FROM changes").fetchone()[0], 1)
+
+    def test_privacy_cutover_hold_prevents_opening_or_creating_a_producer(self):
+        self.commit()
+        marker = self.root / "privacy-cutover.hold"
+        marker.touch()
+        before = (self.root / "engine.sqlite3").read_bytes()
+        with self.assertRaisesRegex(ValueError, "privacy cutover"):
+            Store(self.root / "engine.sqlite3", synthetic=True)
+        with self.assertRaisesRegex(ValueError, "privacy cutover"):
+            Store(self.root / "new.sqlite3", synthetic=True)
+        self.assertFalse((self.root / "new.sqlite3").exists())
+        self.assertEqual((self.root / "engine.sqlite3").read_bytes(), before)
+        marker.unlink()
+        marker.symlink_to(self.root / "missing")
+        with self.assertRaisesRegex(ValueError, "privacy cutover"):
+            Store(self.root / "engine.sqlite3", synthetic=True)
+
+    def test_privacy_cutover_hold_blocks_viewer_and_health(self):
+        (self.root / "privacy-cutover.hold").touch()
+        config = {"state_directory": str(self.root)}
+        with (
+            patch("wtf_adsb_engine.runtime.configuration", return_value=config),
+            self.assertRaisesRegex(ValueError, "privacy cutover"),
+        ):
+            viewer.serve("unused")
+        with (
+            patch.object(maintenance, "configuration", return_value=config),
+            self.assertRaisesRegex(ValueError, "privacy cutover"),
+        ):
+            maintenance.health("unused", readiness=True)
 
     def test_revision_and_checkpoint_are_atomic_and_noop_does_not_churn(self):
         self.assertEqual(self.commit(), 1)

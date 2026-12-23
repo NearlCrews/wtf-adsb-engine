@@ -9,9 +9,20 @@ from pathlib import Path
 from . import __version__, wire
 
 
+def require_no_privacy_cutover(directory):
+    try:
+        (Path(directory) / "privacy-cutover.hold").lstat()
+    except FileNotFoundError:
+        return
+    except OSError as error:
+        raise ValueError("Cannot check the privacy cutover hold") from error
+    raise ValueError("A privacy cutover is incomplete; engine access is held")
+
+
 class Store:
     def __init__(self, path, *, synthetic=False):
         self.path = Path(path)
+        require_no_privacy_cutover(self.path.parent)
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.synthetic = synthetic
         with self.connect() as db:

@@ -11,7 +11,7 @@ from contextlib import closing
 from pathlib import Path
 
 from .runtime import INSTANCE, configuration, state_lock
-from .storage import Store
+from .storage import Store, require_no_privacy_cutover
 
 JOURNAL_TABLES = {"meta", "aircraft", "daily", "coverage", "events", "track_samples", "telemetry_samples"}
 
@@ -127,6 +127,7 @@ def health(config_path, *, readiness=False, max_age=300, now=None):
         raise ValueError("Health age must be positive and finite")
     config = configuration(config_path)
     directory = Path(config["state_directory"])
+    require_no_privacy_cutover(directory)
     now = time.time() if now is None else now
     if readiness:
         state = Store.inspect(directory / "engine.sqlite3")

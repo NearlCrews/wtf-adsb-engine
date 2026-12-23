@@ -562,8 +562,10 @@ def serve(
 ):
     from .maintenance import native_journal
     from .runtime import configuration
+    from .storage import require_no_privacy_cutover
 
     config = configuration(config_path)
+    require_no_privacy_cutover(config["state_directory"])
     journal = native_journal(config, pipeline)
     selected = next(item for item in config["pipelines"] if journal.parts[-3] == item["name"])
     options = selected["input"].get("options", {})

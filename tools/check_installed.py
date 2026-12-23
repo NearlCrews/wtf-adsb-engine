@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 from pathlib import Path
+from unittest.mock import patch
 
 
 def main():
@@ -18,7 +19,7 @@ def main():
     args = parser.parse_args()
 
     import wtf_adsb_engine
-    from wtf_adsb_engine import registry, wire
+    from wtf_adsb_engine import maintenance, registry, viewer, wire
     from wtf_adsb_engine.analysis import app
     from wtf_adsb_engine.maintenance import health
     from wtf_adsb_engine.runtime import Runtime
@@ -51,6 +52,34 @@ def main():
         assert not second["errors"] and second["changes"] == {"replay": 0}, second
         assert runtime.store.state()["head_sequence"] == head
     assert not health("replay.toml", readiness=True)["ready"], "Synthetic input must never become live ready"
+    marker = Path("state/privacy-cutover.hold")
+    marker.touch()
+    try:
+        config = {"state_directory": "state"}
+        with patch("wtf_adsb_engine.runtime.configuration", return_value=config):
+            try:
+                viewer.serve("unused")
+            except ValueError as error:
+                assert "privacy cutover" in str(error)
+            else:
+                raise AssertionError("Privacy hold did not fence the viewer")
+        with patch.object(maintenance, "configuration", return_value=config):
+            try:
+                maintenance.health("unused", readiness=True)
+            except ValueError as error:
+                assert "privacy cutover" in str(error)
+            else:
+                raise AssertionError("Privacy hold did not fence readiness")
+        for operation in ("run-once", "health", "serve"):
+            result = subprocess.run(
+                [sys.executable, "-I", "-m", "wtf_adsb_engine.cli", operation, "--config", "replay.toml"],
+                check=False,
+                capture_output=True,
+                timeout=30,
+            )
+            assert result.returncode == 1 and json.loads(result.stderr)["error"] == "ValueError", operation
+    finally:
+        marker.unlink()
     manifest = wire.validate_manifest(wire.loads(Path("export/manifest.json").read_bytes()))
     observations = []
     for item in manifest["batches"]:
