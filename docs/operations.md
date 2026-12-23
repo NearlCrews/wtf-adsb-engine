@@ -122,8 +122,11 @@ that marker. Do not remove it or install a staged copy as live state until all
 producer, consumer, website, backup, and external copies are reconciled.
 The same rule applies to journal and identity databases containing a
 `privacy_staging` table. This engine refuses those databases during collection,
-journal health checks, and observation projection, even when projection is
-requested without a health mode. Older engines do not enforce these holds.
+journal health checks, observation projection, viewer access, and journal
+backup, even when projection is requested without a health mode. An already
+running viewer also checks the engine cutover hold before each request. Stop
+the viewer before a cutover because a request already in progress can finish.
+Older engines do not enforce these holds.
 
 ## Troubleshooting
 

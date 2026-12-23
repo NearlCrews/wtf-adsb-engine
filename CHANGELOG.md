@@ -37,6 +37,9 @@ and evidence contract versions are tracked separately.
 
 ### Fixed
 
+- Held journals and saved-writing archives are refused by the viewer and
+  journal backup. A running viewer also checks for a privacy cutover hold
+  before serving a request.
 - The file output preserves an existing retained-feed boundary when it writes
   later batches or refreshes health after coordinated maintenance.
 - A public address whose path has a `home` segment, such as a reference link

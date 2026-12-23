@@ -10,6 +10,7 @@ import time
 from contextlib import closing
 from pathlib import Path
 
+from .analysis.journal_health import refuse_staged
 from .runtime import INSTANCE, configuration, state_lock
 from .storage import Store, require_no_privacy_cutover
 
@@ -53,6 +54,8 @@ def native_journal(config, pipeline=None):
 
 def journal_info(path):
     with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
+        refuse_staged(db)
         if db.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
             raise ValueError("Journal integrity check failed")
         tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -73,16 +76,17 @@ def backup_journal(source, destination):
         raise ValueError("Journal transfer does not follow symbolic links")
     if not source.is_file() or source.resolve() == destination.resolve():
         raise ValueError("Journal source must be an existing, distinct file")
-    destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    # Exclusive creation also refuses hard-link aliases and prior partial copies.
-    with destination.open("xb") as stream:
-        os.fchmod(stream.fileno(), 0o600)
-    with (
-        closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as original,
-        closing(sqlite3.connect(destination)) as copied,
-    ):
-        original.backup(copied)
-        copied.execute("PRAGMA journal_mode=DELETE")
+    with closing(sqlite3.connect(source.resolve().as_uri() + "?mode=ro", uri=True)) as original:
+        original.execute("PRAGMA query_only=ON")
+        original.execute("BEGIN")
+        refuse_staged(original)
+        destination.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Exclusive creation also refuses hard-link aliases and prior partial copies.
+        with destination.open("xb") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+        with closing(sqlite3.connect(destination)) as copied:
+            original.backup(copied)
+            copied.execute("PRAGMA journal_mode=DELETE")
     info = journal_info(destination)
     with destination.open("rb") as stream:
         info["sha256"] = hashlib.file_digest(stream, "sha256").hexdigest()

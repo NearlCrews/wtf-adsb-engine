@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -78,7 +79,11 @@ class ViewerTests(unittest.TestCase):
             db.execute("DROP TABLE notes")
             db.execute("DROP TABLE story_drafts")
         self.server = viewer.ViewerServer(
-            ("127.0.0.1", 0), self.active, archive=self.archive, captured_at=NOW + 60
+            ("127.0.0.1", 0),
+            self.active,
+            archive=self.archive,
+            captured_at=NOW + 60,
+            state_directory=self.root,
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -148,6 +153,54 @@ class ViewerTests(unittest.TestCase):
         with self.assertRaises(sqlite3.OperationalError):
             viewer.ViewerServer(("127.0.0.1", 0), missing)
         self.assertFalse(missing.exists())
+
+    def test_held_journals_cannot_start_the_viewer_or_be_backed_up(self):
+        for path in (self.active, self.archive):
+            with self.subTest(path=path.name):
+                with closing(sqlite3.connect(path)) as database, database:
+                    database.execute("CREATE TABLE privacy_staging(held INTEGER NOT NULL)")
+                try:
+                    with self.assertRaisesRegex(ValueError, "staged privacy database"):
+                        viewer.ViewerServer(
+                            ("127.0.0.1", 0), self.active, archive=self.archive, captured_at=NOW
+                        )
+                    destination = self.root / (path.stem + "-refused.sqlite3")
+                    with self.assertRaisesRegex(ValueError, "staged privacy database"):
+                        backup_journal(path, destination)
+                    self.assertFalse(destination.exists())
+                finally:
+                    with closing(sqlite3.connect(path)) as database, database:
+                        database.execute("DROP TABLE privacy_staging")
+
+    def test_running_viewer_refuses_a_journal_that_becomes_held(self):
+        for path, endpoint, other in (
+            (self.active, "/wtf/api/summary?days=365", "/wtf/api/archive/summary?days=365"),
+            (self.archive, "/wtf/api/archive/summary?days=365", "/wtf/api/summary?days=365"),
+        ):
+            with self.subTest(path=path.name):
+                with closing(sqlite3.connect(path)) as database, database:
+                    database.execute("CREATE TABLE privacy_staging(held INTEGER NOT NULL)")
+                try:
+                    status, body = self.request(endpoint)
+                    self.assertEqual(status, 500)
+                    self.assertNotIn(b"Saved draft", body)
+                    self.assertEqual(self.request(other)[0], 200)
+                finally:
+                    with closing(sqlite3.connect(path)) as database, database:
+                        database.execute("DROP TABLE privacy_staging")
+
+    def test_running_viewer_observes_the_engine_cutover_hold(self):
+        marker = self.root / "privacy-cutover.hold"
+        marker.touch()
+        try:
+            for endpoint in ("/wtf/", "/wtf/health", "/wtf/api/summary", "/wtf/api/archive/summary"):
+                with self.subTest(endpoint=endpoint):
+                    self.assertEqual(self.request(endpoint)[0], 500)
+            with self.assertRaisesRegex(ValueError, "privacy cutover"):
+                viewer.ViewerServer(("127.0.0.1", 0), self.active, state_directory=self.root)
+        finally:
+            marker.unlink()
+        self.assertEqual(self.request("/wtf/health")[0], 200)
 
     def test_malformed_saved_note_does_not_hide_factual_event(self):
         self.close()

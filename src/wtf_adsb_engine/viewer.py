@@ -19,6 +19,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from .analysis import flightaware, registry_http, selection
 from .analysis.app import CATEGORIES, RARITY_REFRESH, baseline, event_dict, meta, rarity_context
+from .analysis.journal_health import refuse_staged
+from .storage import require_no_privacy_cutover
 
 ROOT = Path(__file__).parent
 LOG = logging.getLogger(__name__)
@@ -38,6 +40,7 @@ def connect(path, *, writable=False, immutable=False):
             db.execute("PRAGMA query_only=ON")
         with db:
             db.execute("BEGIN IMMEDIATE" if writable else "BEGIN")
+            refuse_staged(db)
             yield db
     finally:
         db.close()
@@ -308,6 +311,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def respond(self, action):
         try:
+            if self.server.state_directory is not None:
+                require_no_privacy_cutover(self.server.state_directory)
             action()
         except BrokenPipeError, ConnectionResetError, TimeoutError:
             pass
@@ -529,9 +534,13 @@ class ViewerServer(ThreadingHTTPServer):
         type_registry=False,
         wind=False,
         map_url=None,
+        state_directory=None,
     ):
         from .maintenance import journal_info
 
+        self.state_directory = Path(state_directory) if state_directory is not None else None
+        if self.state_directory is not None:
+            require_no_privacy_cutover(self.state_directory)
         journal_info(journal)
         self.journal = Path(journal)
         self.archive = Path(archive) if archive else None
@@ -562,7 +571,6 @@ def serve(
 ):
     from .maintenance import native_journal
     from .runtime import configuration
-    from .storage import require_no_privacy_cutover
 
     config = configuration(config_path)
     require_no_privacy_cutover(config["state_directory"])
@@ -585,6 +593,7 @@ def serve(
         type_registry=options.get("type_registry", False),
         wind=options.get("wind", False),
         map_url=map_url,
+        state_directory=config["state_directory"],
     ) as server:
         stop = threading.Event()
         for signum in (signal.SIGTERM, signal.SIGINT):
