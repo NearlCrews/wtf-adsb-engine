@@ -10,7 +10,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.14"
-dependencies = ["wtf-adsb-engine==0.1.0"]
+dependencies = ["wtf-adsb-engine==0.2.0"]
 
 [project.entry-points."wtf_adsb_engine.enrichers"]
 "org.example.reference_label" = "wtf_adsb_example_reference_label:ReferenceLabel"

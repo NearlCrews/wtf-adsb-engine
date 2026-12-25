@@ -12,7 +12,7 @@ removing any batches.
 [wtf-adsb.com](https://wtf-adsb.com) is an example deployment: a separate
 publisher turns this engine's feed into stories.
 
-Version 0.1.0 is an early release. Read the
+Version 0.2.0 is an early release. Read the
 [current limits](DEVELOPMENT.md#current-limits) before you connect a
 long-running consumer.
 
@@ -34,10 +34,9 @@ tested. Clone this repository, change into it, and build the image:
 make image
 ```
 
-After the first release, tagged images are also on the GitHub Container
-Registry. Instead of `make image` you can then run
-`docker pull ghcr.io/nearlcrews/wtf-adsb-engine:v0.1.0` and add
-`ENGINE_IMAGE=ghcr.io/nearlcrews/wtf-adsb-engine:v0.1.0` to the `engine.env` file
+To use the released image from GitHub Container Registry, run
+`docker pull ghcr.io/nearlcrews/wtf-adsb-engine:v0.2.0` and add
+`ENGINE_IMAGE=ghcr.io/nearlcrews/wtf-adsb-engine:v0.2.0` to the `engine.env` file
 below.
 
 Create a parent directory your account owns, a configuration directory your

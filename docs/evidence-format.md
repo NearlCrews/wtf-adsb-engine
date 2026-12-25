@@ -1,6 +1,6 @@
 # Evidence format
 
-Version 0.1.0 implements the `wtf-adsb.collection.v1` profile with contract version
+Version 0.2.0 implements the `wtf-adsb.collection.v1` profile with contract version
 `1.1.0`, and reads `1.0.0` batches and manifests as well. The authoritative structural contracts are the bundled
 [Draft 2020-12 JSON Schemas](../contracts/README.md); the wire validator adds
 semantic checks. The [example batch](../examples/change-batch.example.json) uses
@@ -121,8 +121,11 @@ allowlist in `analysis/export.py` drops any other field.
 ### `winds_aloft`
 
 A `winds_aloft_day` finding describes a UTC day, not one aircraft. It counts the
-direct ADS-B reports from level jets at or above FL280 flying roughly east or
-west, at most one a minute for each address and direction, and fires when 30
+direct ADS-B reports from level aircraft at or above FL280 flying roughly east or
+west. The ground speed, track, pressure altitude, and barometric rate must all
+come from the aircraft. Reports with NIC or NACp of 1 or less are excluded.
+The engine keeps one sample per minute per address and direction within each
+UTC day, even across restarts. The comparison qualifies when at least 30
 addresses each way show eastbound median ground speeds at least 150 kn above
 westbound ones. It is saved on the fastest eastbound address with a recent
 report, later evaluations that day keep that address, and the kind is marked

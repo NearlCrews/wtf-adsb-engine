@@ -1,5 +1,5 @@
 FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv
-FROM python:3.15.3-slim@sha256:614f36057c9e5cc2d5e0f537d9e6986170e27bc010d05aefe969ab3e11da9f5f AS base
+FROM python:3.15.3-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
@@ -21,7 +21,7 @@ RUN test "$(uname -m)" = x86_64 \
 FROM base AS engine
 LABEL org.opencontainers.image.title="WTF ADS-B Engine" \
       org.opencontainers.image.description="Modular ADS-B analysis, JSON evidence, archive tools and private factual viewer" \
-      org.opencontainers.image.version="0.1.0" \
+      org.opencontainers.image.version="0.2.0" \
       org.opencontainers.image.licenses="MIT"
 ENV PATH=/opt/venv/bin:$PATH HOME=/home/engine
 COPY --from=build /opt/venv /opt/venv

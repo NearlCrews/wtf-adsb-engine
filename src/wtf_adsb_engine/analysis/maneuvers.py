@@ -937,8 +937,11 @@ def _code_episodes(points, key, joined):
     for p in points:
         value = key(p)
         if value is None:
-            if current is not None and current["reverted"] is None and squawk_code(p) is not None:
+            if current is not None and squawk_code(p) is not None:
                 current["reverted"] = p
+                # A positive reversion ends the run. A later re-selection must
+                # establish persistence again, even inside STATUS_GAP.
+                current = None
             continue
         if current is not None:
             gap = p["ts"] - current["reports"][-1]["ts"]
@@ -2371,9 +2374,9 @@ def gnss_integrity_loss(points):
             or loss[0]["ts"] - baseline[-1]["ts"] > 30
         ):
             continue
-        after = [p for p, _ in states[run[-1] + 1 :]][:2]
-        recovered = len(after) == 2 and all((number(p.get("nic")) or 0) >= 6 for p in after)
-        observed = after[-1]["ts"] if after else loss[-1]["ts"]
+        after = states[run[-1] + 1 : run[-1] + 3]
+        recovered = len(after) == 2 and all(state == "good" for _, state in after)
+        observed = after[-1][0]["ts"] if after else loss[-1]["ts"]
         state = "recovered" if recovered else "ended" if after else "active"
         last_good = next(
             (

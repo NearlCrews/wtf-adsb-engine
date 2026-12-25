@@ -19,7 +19,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .numeric import number
 
-USER_AGENT = "wtf-adsb-engine/0.1.0"
+USER_AGENT = "wtf-adsb-engine/0.2.0"
 TIMEOUT = 10
 NETWORK_BACKOFF = 30 * 60
 REFUSAL_BACKOFF = 6 * 3600

@@ -35,6 +35,15 @@ class Qualifies(unittest.TestCase):
         self.assertIsNone(winds.qualifies({**report("a", 90, 500), "tisb": ["gs", "track"]}))
         self.assertEqual(winds.qualifies({**report("a", 90, 500), "mlat": ["lat", "lon"]}), "east")
 
+    def test_each_directional_input_must_be_direct_and_integrity_must_not_be_low(self):
+        point = report("a", 90, 500)
+        for source in ("mlat", "tisb"):
+            for field in ("alt_baro", "altitude", "baro_rate", "track", "gs"):
+                with self.subTest(source=source, field=field):
+                    self.assertIsNone(winds.qualifies({**point, source: [field]}))
+        for field in ("nic", "nac_p"):
+            self.assertIsNone(winds.qualifies({**point, field: 1}))
+
 
 class Evaluate(unittest.TestCase):
     def setUp(self):
@@ -106,10 +115,27 @@ class Evaluate(unittest.TestCase):
 
     def test_the_kept_speeds_are_bounded(self):
         for i in range(winds.MAX_VALUES + 10):
-            winds.remember(self.db, report("abc123", 90, 400 + i), self.now + i)
+            winds.remember(self.db, report("abc123", 90, 400 + i), self.now + i * winds.SAMPLE_SECONDS)
         row = self.db.execute("SELECT samples, values_json FROM day_speed_samples").fetchone()
         self.assertEqual(row[0], winds.MAX_VALUES + 10)
         self.assertEqual(len(json.loads(row[1])), winds.MAX_VALUES)
+
+    def test_restart_and_out_of_order_reports_cannot_reweight_a_sample(self):
+        point = report("abc123", 90, 500)
+        winds.remember(self.db, point, self.now, {})
+        for offset in (-1, 0, 59):
+            winds.remember(self.db, {**point, "gs": 680}, self.now + offset, {})
+        winds.remember(self.db, {**point, "gs": 510}, self.now + 60, {})
+        row = self.db.execute("SELECT samples, gs, ts FROM day_speed_samples").fetchone()
+        self.assertEqual(tuple(row), (2, 505, self.now + 60))
+
+    def test_first_sample_after_midnight_starts_a_new_day(self):
+        point, taken = report("abc123", 90, 500), {}
+        midnight = winds.day_end(self.now)
+        for stamp in (midnight - 10, midnight, midnight + 10):
+            winds.remember(self.db, point, stamp, taken)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM day_speed_samples").fetchone()[0], 2)
+        self.assertEqual(taken[("abc123", "east")], midnight)
 
     def test_one_speed_per_address_and_direction_each_minute(self):
         taken = {}

@@ -5,6 +5,12 @@ and evidence contract versions are tracked separately.
 
 ## Unreleased
 
+## 0.2.0 (2026-12-25)
+
+The plugin API stays at 1 and the evidence contract stays at 1.1.0. Back up
+state and the feed together before upgrading. Existing journals gain the
+tables and column below on startup. The changes apply to new observations.
+
 ### Added
 
 - Six kinds: `winds_aloft_day`, `foreign_military`, `first_operator_here`,
@@ -37,6 +43,14 @@ and evidence contract versions are tracked separately.
 
 ### Fixed
 
+- A return to an ordinary transponder code ends the previous episode. Two
+  brief selections on opposite sides of that return can no longer confirm
+  one another.
+- Navigation integrity recovery requires two reports meeting the same
+  source, accuracy, and integrity checks as the healthy baseline.
+- The winds comparison checks the source of every input, skips reports with
+  low position quality, and respects its sampling interval across restarts.
+  It starts a fresh sampling window at UTC midnight.
 - Held journals and saved-writing archives are refused by the viewer and
   journal backup. A running viewer also checks for a privacy cutover hold
   before serving a request.
@@ -122,6 +136,15 @@ and evidence contract versions are tracked separately.
   never make the finding.
 - A possible go-around carries `airport_maneuver_hypothesis` as a context tag
   instead of a blocking quality flag.
+
+### Known limits
+
+- The three optional aircraft reference bundles remain separate. Some
+  identity and type checks depend on those files.
+- The engine cannot restore a missing feed generation or erase historical
+  copies across consumers. The privacy tools only stage changes.
+- The winds comparison can include different aircraft types and flight
+  levels in each direction. The gap alone cannot measure the wind.
 
 ## 0.1.0 (2026-11-01)
 

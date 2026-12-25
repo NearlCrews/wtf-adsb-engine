@@ -85,6 +85,21 @@ class ProvenanceTests(unittest.TestCase):
 
 
 class SequenceTests(unittest.TestCase):
+    def test_reselection_after_an_explicit_reversion_needs_new_confirmation(self):
+        for code in ("7700", "1255"):
+            with self.subTest(code=code):
+                points = [report(0, code), report(5, "1200"), report(10, code)]
+                first, second = map(info, maneuvers.signals(points))
+                self.assertEqual((first["state"], first["ending_code"]), ("ended", "1200"))
+                self.assertEqual((second["state"], second["episode_start"]), ("active", NOW + 10))
+                self.assertFalse(first["confirmed"] or second["confirmed"])
+                self.assertTrue(info(maneuvers.signals(points + [report(20, code)])[1])["confirmed"])
+
+    def test_an_absent_code_does_not_end_a_run(self):
+        found = statuses([report(0, "7700"), report(5), report(10, "7700")])
+        self.assertEqual(len(found), 1)
+        self.assertTrue(info(found[0])["confirmed"])
+
     def test_7700_then_7600_is_one_episode_with_a_code_sequence(self):
         points = [report(t, "7700") for t in range(0, 31, 10)] + [
             report(t, "7600") for t in range(40, 71, 10)

@@ -1,6 +1,6 @@
 # Plugin architecture, SDK v1
 
-Engine 0.1.0 discovers plugins from installed Python distributions and executes
+Engine 0.2.0 discovers plugins from installed Python distributions and executes
 only configured instances. Six entry-point groups provide extension roles. The
 public SDK lives in `wtf_adsb_engine.plugin_api.v1`; built-in integrations use the
 same interfaces as separately installed packages.

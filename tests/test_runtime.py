@@ -134,14 +134,17 @@ class StorageTests(unittest.TestCase):
         self.assertEqual(revision["revision"], 2)
 
     def test_assigned_batch_bytes_survive_new_changes_and_software_upgrade(self):
-        self.commit()
-        first = self.store.next_batch(0)
+        from wtf_adsb_engine import __version__
+
+        with patch("wtf_adsb_engine.storage.__version__", "0.1.0"):
+            self.commit()
+            first = self.store.next_batch(0)
+        self.assertEqual(first["producer"]["version"], "0.1.0")
         changed = observation()
         changed["group"]["events"][0]["hits"] += 1
-        with patch("wtf_adsb_engine.storage.__version__", "0.2.0"):
-            self.commit(changed)
-            self.assertEqual(first, self.store.next_batch(0))
-            self.assertEqual(self.store.next_batch(1)["producer"]["version"], "0.2.0")
+        self.commit(changed)
+        self.assertEqual(first, self.store.next_batch(0))
+        self.assertEqual(self.store.next_batch(1)["producer"]["version"], __version__)
 
     def test_unassigned_batches_are_bounded_and_shared_by_destinations(self):
         rows = [Observation(str(index), observation()) for index in range(205)]

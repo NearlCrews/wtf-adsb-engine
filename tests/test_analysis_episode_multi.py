@@ -191,6 +191,13 @@ def loss(onset=0, **extra):
 
 
 class IntegrityTests(unittest.TestCase):
+    def test_recovery_requires_two_reports_meeting_the_original_baseline(self):
+        for change in ({"nac_p": 4}, {"mlat": ["nic"]}, {"ground": True}, {"version": 1}):
+            with self.subTest(change=change):
+                after = [integrity(8, 10, 120), {**integrity(8, 10, 130), **change}]
+                info = maneuvers.gnss_integrity_loss(loss() + after).evidence["maneuver"]
+                self.assertEqual((info["state"], info["end_reason"]), ("ended", "integrity_changed"))
+
     def test_integrity_drop_after_a_healthy_baseline(self):
         finding = maneuvers.gnss_integrity_loss(loss())
         info = finding.evidence["maneuver"]

@@ -1,6 +1,6 @@
-"""Day-level ground-speed asymmetry between eastbound and westbound jets at or above FL280.
+"""Day-level ground-speed asymmetry between eastbound and westbound aircraft at or above FL280.
 
-Each direct ADS-B report from a level jet at or above the floor, flying roughly
+Each direct ADS-B report from a level aircraft at or above the floor, flying roughly
 east or west, adds its ground speed to that address's row for the UTC day
 (``day_speed_samples``), at most one every SAMPLE_SECONDS for an address and
 direction. A row keeps up to MAX_VALUES speeds and their median, its kept
@@ -19,7 +19,7 @@ from datetime import datetime, timedelta, timezone
 from . import kinds, maneuvers, wind
 from .curation import utc_day
 from .numeric import number
-from .telemetry import direct_value
+from .telemetry import direct_value, low_position_quality, report_sources
 
 KIND = "winds_aloft_day"
 DDL = """
@@ -55,13 +55,15 @@ def initialize(db):
 def qualifies(report):
     """ "east", "west", or None for a report that does not qualify.
 
-    The report's own ADS-B source (adsb_icao) must have supplied its ground speed
-    (telemetry.direct_value): an MLAT or TIS-B speed listed in it does not count.
+    Each field used in the comparison must come from the aircraft's own ADS-B
+    report. A separate MLAT position alone does not disqualify the readings.
     """
-    if report.get("type") != "adsb_icao":
+    if report.get("type") != "adsb_icao" or low_position_quality(report):
         return None
-    gs = direct_value(report, "gs")
-    alt, track, rate = (number(report.get(key)) for key in ("alt_baro", "track", "baro_rate"))
+    sources = report_sources(report)
+    gs, alt, track, rate = (
+        direct_value(report, key, sources) for key in ("gs", "alt_baro", "track", "baro_rate")
+    )
     if None in (alt, gs, track, rate) or alt < FLOOR_FT or abs(rate) > LEVEL_RATE_FPM:
         return None
     if not SPEED_RANGE_KN[0] <= gs <= SPEED_RANGE_KN[1]:
@@ -76,21 +78,26 @@ def qualifies(report):
 def remember(db, report, stamp, taken=None):
     """Add a qualifying report's ground speed to its address's row for the UTC day.
 
-    ``taken`` maps (address, direction) to the newest kept report's time; with it,
-    a report within SAMPLE_SECONDS of that one is skipped.
+    ``taken`` caches the newest kept time per (address, direction). Each UTC day
+    starts a new sample window, even across a restart.
     """
     direction = qualifies(report)
     if direction is None:
         return
     day, address = utc_day(stamp), str(report["hex"]).lower()
     if taken is not None:
-        if stamp - taken.get((address, direction), -math.inf) < SAMPLE_SECONDS:
+        previous = taken.get((address, direction), -math.inf)
+        if stamp <= previous or (stamp - previous < SAMPLE_SECONDS and utc_day(previous) == day):
             return
-        taken[(address, direction)] = stamp
     row = db.execute(
-        "SELECT samples, values_json FROM day_speed_samples WHERE day=? AND hex=? AND direction=?",
+        "SELECT samples, values_json, ts FROM day_speed_samples WHERE day=? AND hex=? AND direction=?",
         (day, address, direction),
     ).fetchone()
+    # A cold cache after a restart must respect the last sample on disk.
+    if row and stamp - row[2] < SAMPLE_SECONDS:
+        if taken is not None:
+            taken[(address, direction)] = row[2]
+        return
     # The median reads the latest MAX_VALUES speeds; samples counts every kept report.
     values = (json.loads(row[1]) if row else [])[-(MAX_VALUES - 1) :] + [number(report["gs"])]
     db.execute(
@@ -108,6 +115,8 @@ def remember(db, report, stamp, taken=None):
             json.dumps(values),
         ),
     )
+    if taken is not None:
+        taken[(address, direction)] = stamp
 
 
 def _quartiles(values):
@@ -167,7 +176,7 @@ def evaluate(db, now, *, prefer=None, present=None):
     finding = maneuvers.build(
         KIND,
         points,
-        "Eastbound jets far faster than westbound",
+        "Eastbound aircraft far faster than westbound",
         asymmetry,
         "kn",
         evaluated_at=now,
